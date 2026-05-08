@@ -1,0 +1,319 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  #game { font-family: var(--font-sans); padding: 1rem 0; }
+  .hdr { display: flex; align-items: center; gap: 16px; margin-bottom: 1.5rem; }
+  .hdr-badge { background: var(--color-background-info); color: var(--color-text-info); font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: var(--border-radius-md); }
+  .level-title { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+  .level-desc { font-size: 14px; color: var(--color-text-secondary); margin-top: 2px; }
+  .progress-bar { display: flex; gap: 6px; margin-bottom: 1.5rem; }
+  .pip { height: 4px; flex: 1; border-radius: 2px; background: var(--color-border-tertiary); transition: background 0.3s; }
+  .pip.done { background: #1D9E75; }
+  .pip.active { background: #378ADD; }
+  .zone-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .drop-zone { background: var(--color-background-secondary); border: 1.5px dashed var(--color-border-secondary); border-radius: var(--border-radius-lg); min-height: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px; transition: border-color 0.2s, background 0.2s; }
+  .drop-zone .slot-label { font-size: 12px; color: var(--color-text-tertiary); text-align: center; }
+  .drop-zone.over { border-color: #378ADD; background: var(--color-background-info); }
+  .drop-zone.correct { border-color: #1D9E75; background: #E1F5EE; }
+  .drop-zone.incorrect { border-color: #E24B4A; background: #FCEBEB; animation: shake 0.3s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+  .cards-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .drag-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-lg); padding: 14px 10px; text-align: center; cursor: grab; user-select: none; transition: box-shadow 0.15s, opacity 0.2s; }
+  .drag-card:hover { border-color: var(--color-border-primary); }
+  .drag-card.dragging { opacity: 0.4; }
+  .drag-card.placed { opacity: 0.25; pointer-events: none; }
+  .drag-card .card-icon { font-size: 28px; margin-bottom: 6px; }
+  .drag-card .card-text { font-size: 13px; font-weight: 500; color: var(--color-text-primary); }
+  .drag-card .card-hint { font-size: 11px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .slot-content { text-align: center; }
+  .slot-content .card-icon { font-size: 26px; }
+  .slot-content .card-text { font-size: 12px; font-weight: 500; color: var(--color-text-primary); }
+  .feedback { font-size: 14px; color: var(--color-text-secondary); min-height: 20px; margin-bottom: 1rem; }
+  .feedback.good { color: #0F6E56; }
+  .feedback.bad { color: #A32D2D; }
+  .btn-row { display: flex; gap: 10px; align-items: center; }
+  .btn { padding: 8px 18px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); color: var(--color-text-primary); font-size: 14px; cursor: pointer; }
+  .btn:hover { background: var(--color-background-secondary); }
+  .btn.primary { background: #185FA5; color: #fff; border-color: #185FA5; }
+  .btn.primary:hover { background: #0C447C; }
+  .score-badge { font-size: 13px; color: var(--color-text-secondary); margin-left: auto; }
+  .win-screen { text-align: center; padding: 2rem 1rem; }
+  .win-screen .big-icon { font-size: 48px; }
+  .win-screen h2 { font-size: 22px; font-weight: 500; margin: 1rem 0 0.5rem; }
+  .win-screen p { font-size: 14px; color: var(--color-text-secondary); }
+</style>
+
+<div id="game">
+  <h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Science 9 Puzzle Game – drag matching science terms to their correct slots</h2>
+  <div class="progress-bar" id="progress"></div>
+  <div id="level-ui"></div>
+</div>
+
+<script>
+const LEVELS = [
+  {
+    title: "Cell structure",
+    badge: "Level 1",
+    desc: "Drag each organelle to its matching function.",
+    slots: [
+      { id: "s1", label: "Controls cell activities", accept: "c1" },
+      { id: "s2", label: "Makes energy (ATP)", accept: "c2" },
+      { id: "s3", label: "Site of protein synthesis", accept: "c3" },
+    ],
+    cards: [
+      { id: "c1", icon: "🧬", text: "Nucleus", hint: "command center" },
+      { id: "c2", icon: "⚡", text: "Mitochondria", hint: "powerhouse" },
+      { id: "c3", icon: "🔩", text: "Ribosome", hint: "protein factory" },
+    ]
+  },
+  {
+    title: "Ecosystem & food chain",
+    badge: "Level 2",
+    desc: "Match each organism to its role in the food chain.",
+    slots: [
+      { id: "s1", label: "Produces its own food via sunlight", accept: "c1" },
+      { id: "s2", label: "Eats only plants", accept: "c2" },
+      { id: "s3", label: "Eats other animals", accept: "c3" },
+    ],
+    cards: [
+      { id: "c1", icon: "🌿", text: "Producer", hint: "e.g. grass, algae" },
+      { id: "c2", icon: "🐰", text: "Herbivore", hint: "e.g. rabbit" },
+      { id: "c3", icon: "🦅", text: "Carnivore", hint: "e.g. eagle" },
+    ]
+  },
+  {
+    title: "Types of forces",
+    badge: "Level 3",
+    desc: "Match each description to the correct type of force.",
+    slots: [
+      { id: "s1", label: "Pulls objects toward Earth", accept: "c1" },
+      { id: "s2", label: "Opposes motion between surfaces", accept: "c2" },
+      { id: "s3", label: "Repels or attracts charged particles", accept: "c3" },
+    ],
+    cards: [
+      { id: "c1", icon: "🍎", text: "Gravity", hint: "weight force" },
+      { id: "c2", icon: "🛑", text: "Friction", hint: "resists sliding" },
+      { id: "c3", icon: "⚡", text: "Electromagnetic", hint: "charges & fields" },
+    ]
+  },
+  {
+    title: "States of matter",
+    badge: "Level 4",
+    desc: "Drag each state to its correct particle description.",
+    slots: [
+      { id: "s1", label: "Fixed shape, fixed volume, tightly packed", accept: "c1" },
+      { id: "s2", label: "No fixed shape, fixed volume, flows", accept: "c2" },
+      { id: "s3", label: "No fixed shape, fills any container", accept: "c3" },
+    ],
+    cards: [
+      { id: "c1", icon: "🧊", text: "Solid", hint: "rigid structure" },
+      { id: "c2", icon: "💧", text: "Liquid", hint: "takes shape of container" },
+      { id: "c3", icon: "💨", text: "Gas", hint: "spreads out freely" },
+    ]
+  },
+  {
+    title: "Periodic table basics",
+    badge: "Level 5",
+    desc: "Match each element to its correct symbol.",
+    slots: [
+      { id: "s1", label: "Symbol: H", accept: "c1" },
+      { id: "s2", label: "Symbol: O", accept: "c2" },
+      { id: "s3", label: "Symbol: Na", accept: "c3" },
+    ],
+    cards: [
+      { id: "c1", icon: "🫧", text: "Hydrogen", hint: "lightest element" },
+      { id: "c2", icon: "🌬️", text: "Oxygen", hint: "we breathe it" },
+      { id: "c3", icon: "🧂", text: "Sodium", hint: "in table salt" },
+    ]
+  }
+];
+
+let current = 0;
+let score = 0;
+let slotState = {};
+let dragging = null;
+
+function buildProgress() {
+  const bar = document.getElementById("progress");
+  bar.innerHTML = LEVELS.map((l,i) =>
+    `<div class="pip ${i < current ? 'done' : i === current ? 'active' : ''}"></div>`
+  ).join("");
+}
+
+function buildLevel() {
+  const lvl = LEVELS[current];
+  slotState = {};
+  lvl.slots.forEach(s => slotState[s.id] = null);
+
+  const cards = [...lvl.cards].sort(() => Math.random() - 0.5);
+
+  const ui = document.getElementById("level-ui");
+  ui.innerHTML = `
+    <div class="hdr">
+      <div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">
+          <span class="hdr-badge">${lvl.badge}</span>
+        </div>
+        <div class="level-title">${lvl.title}</div>
+        <div class="level-desc">${lvl.desc}</div>
+      </div>
+    </div>
+    <div class="zone-row" id="zones">
+      ${lvl.slots.map(s => `
+        <div class="drop-zone" id="zone-${s.id}" data-slot="${s.id}">
+          <span class="slot-label">${s.label}</span>
+        </div>
+      `).join("")}
+    </div>
+    <div class="cards-row" id="cards-pool">
+      ${cards.map(c => `
+        <div class="drag-card" id="card-${c.id}" data-card="${c.id}" draggable="true">
+          <div class="card-icon">${c.icon}</div>
+          <div class="card-text">${c.text}</div>
+          <div class="card-hint">${c.hint}</div>
+        </div>
+      `).join("")}
+    </div>
+    <div class="feedback" id="feedback"></div>
+    <div class="btn-row">
+      <button class="btn primary" id="check-btn" onclick="checkAnswers()">Check answers</button>
+      <button class="btn" onclick="resetLevel()">Reset</button>
+      <span class="score-badge">Score: <b id="score-val">${score}</b></span>
+    </div>
+  `;
+
+  setupDnd();
+}
+
+function setupDnd() {
+  document.querySelectorAll(".drag-card").forEach(card => {
+    card.addEventListener("dragstart", e => {
+      dragging = e.target.closest(".drag-card");
+      dragging.classList.add("dragging");
+      e.dataTransfer.setData("text/plain", dragging.dataset.card);
+    });
+    card.addEventListener("dragend", e => {
+      if (dragging) dragging.classList.remove("dragging");
+      dragging = null;
+    });
+  });
+
+  document.querySelectorAll(".drop-zone").forEach(zone => {
+    zone.addEventListener("dragover", e => {
+      e.preventDefault();
+      zone.classList.add("over");
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+    zone.addEventListener("drop", e => {
+      e.preventDefault();
+      zone.classList.remove("over");
+      if (!dragging) return;
+      const cardId = dragging.dataset.card;
+      const slotId = zone.dataset.slot;
+      const lvl = LEVELS[current];
+      const card = lvl.cards.find(c => c.id === cardId);
+
+      // If slot already occupied, swap back
+      const prev = slotState[slotId];
+      if (prev) {
+        const prevCard = document.getElementById("card-" + prev);
+        if (prevCard) prevCard.classList.remove("placed");
+        slotState[slotId] = null;
+      }
+
+      // If card was previously in another slot, free that slot
+      Object.keys(slotState).forEach(sid => {
+        if (slotState[sid] === cardId) {
+          slotState[sid] = null;
+          const z = document.getElementById("zone-" + sid);
+          const lbl = lvl.slots.find(s => s.id === sid).label;
+          z.innerHTML = `<span class="slot-label">${lbl}</span>`;
+          z.classList.remove("correct","incorrect");
+        }
+      });
+
+      slotState[slotId] = cardId;
+      dragging.classList.add("placed");
+
+      zone.innerHTML = `
+        <div class="slot-content">
+          <div class="card-icon">${card.icon}</div>
+          <div class="card-text">${card.text}</div>
+        </div>
+      `;
+      zone.dataset.slot = slotId;
+      zone.setAttribute("draggable","false");
+
+      // Re-setup drag on pool cards still visible
+      setupDnd();
+      document.getElementById("feedback").textContent = "";
+    });
+  });
+}
+
+function checkAnswers() {
+  const lvl = LEVELS[current];
+  let correct = 0;
+  lvl.slots.forEach(s => {
+    const zone = document.getElementById("zone-" + s.id);
+    if (slotState[s.id] === s.accept) {
+      zone.classList.add("correct");
+      zone.classList.remove("incorrect");
+      correct++;
+    } else if (slotState[s.id]) {
+      zone.classList.add("incorrect");
+      zone.classList.remove("correct");
+    }
+  });
+
+  const fb = document.getElementById("feedback");
+  if (correct === lvl.slots.length) {
+    score += 10;
+    document.getElementById("score-val").textContent = score;
+    fb.textContent = "All correct! Well done 🎉";
+    fb.className = "feedback good";
+    document.getElementById("check-btn").textContent = "Next level →";
+    document.getElementById("check-btn").onclick = nextLevel;
+  } else {
+    fb.textContent = `${correct} of ${lvl.slots.length} correct. Try again!`;
+    fb.className = "feedback bad";
+  }
+}
+
+function resetLevel() {
+  buildLevel();
+}
+
+function nextLevel() {
+  current++;
+  if (current >= LEVELS.length) {
+    showWin();
+  } else {
+    buildProgress();
+    buildLevel();
+  }
+}
+
+function showWin() {
+  buildProgress();
+  document.getElementById("level-ui").innerHTML = `
+    <div class="win-screen">
+      <div class="big-icon">🏆</div>
+      <h2>All 5 levels complete!</h2>
+      <p>Final score: <b>${score} / 50</b></p>
+      <p style="margin-top:8px">Great work — you've reviewed cell biology, ecosystems, forces, states of matter, and the periodic table.</p>
+      <button class="btn primary" style="margin-top:1.5rem" onclick="restartGame()">Play again</button>
+    </div>
+  `;
+}
+
+function restartGame() {
+  current = 0;
+  score = 0;
+  buildProgress();
+  buildLevel();
+}
+
+buildProgress();
+buildLevel();
+</script>
